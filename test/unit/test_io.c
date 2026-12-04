@@ -58,6 +58,42 @@ bool test_rz_io_nread_at(void) {
 	mu_end;
 }
 
+bool test_rz_io_write_at_mixed_permissions(void) {
+	RzIO *io = rz_io_new();
+	io->va = true;
+	int fd = rz_io_fd_open(io, "malloc://3", RZ_PERM_RW, 0);
+	mu_assert_true(fd >= 0, "failed to open IO descriptor");
+	mu_assert_eq(rz_io_fd_write_at(io, fd, 0, (const ut8 *)"abc", 3), 3, "failed to initialize IO");
+	rz_io_map_add(io, fd, RZ_PERM_R, 0, 0x100, 1);
+	rz_io_map_add(io, fd, RZ_PERM_W, 1, 0x101, 2);
+
+	mu_assert_false(rz_io_write_at(io, 0x100, (const ut8 *)"XYZ", 3), "partial mapped write reported success");
+	ut8 buf[3];
+	mu_assert_eq(rz_io_fd_read_at(io, fd, 0, buf, sizeof(buf)), sizeof(buf), "failed to read back IO");
+	mu_assert_memeq(buf, (const ut8 *)"aYZ", sizeof(buf), "unexpected partial write contents");
+
+	rz_io_free(io);
+	mu_end;
+}
+
+bool test_rz_io_read_at_short_map(void) {
+	RzIO *io = rz_io_new();
+	io->va = true;
+	int fd = rz_io_fd_open(io, "malloc://3", RZ_PERM_RW, 0);
+	mu_assert_true(fd >= 0, "failed to open IO descriptor");
+	mu_assert_eq(rz_io_fd_write_at(io, fd, 0, (const ut8 *)"abc", 3), 3, "failed to initialize IO");
+	rz_io_map_add(io, fd, RZ_PERM_R, 2, 0x100, 2);
+	rz_io_map_add(io, fd, RZ_PERM_R, 0, 0x102, 1);
+
+	ut8 buf[3] = { 0 };
+	mu_assert_false(rz_io_read_at_mapped(io, 0x100, buf, sizeof(buf)), "short mapped read reported success");
+	mu_assert_eq(buf[0], 'c', "unexpected short read contents");
+	mu_assert_eq(buf[2], 'a', "later map was not read");
+
+	rz_io_free(io);
+	mu_end;
+}
+
 bool test_rz_io_cache(void) {
 	RzIO *io = rz_io_new();
 	rz_io_open(io, "malloc://15", RZ_PERM_RW, 0);
@@ -747,6 +783,8 @@ bool test_rz_io_boundaries(void) {
 bool all_tests(void) {
 	mu_run_test(test_rz_io_read_at_mapped);
 	mu_run_test(test_rz_io_nread_at);
+	mu_run_test(test_rz_io_write_at_mixed_permissions);
+	mu_run_test(test_rz_io_read_at_short_map);
 	mu_run_test(test_rz_io_cache);
 	mu_run_test(test_rz_io_mapsplit);
 	mu_run_test(test_rz_io_mapsplit2);

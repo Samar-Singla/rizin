@@ -33,7 +33,7 @@ static st64 on_map_skyline(RzIO *io, ut64 vaddr, ut8 *buf, size_t len, int match
 	RzVector *skyline = &io->map_skyline.v;
 	ut64 addr = vaddr;
 	size_t i;
-	bool ret = false, wrap = !prefix_mode && vaddr + len < vaddr;
+	bool ret = false, failed = false, wrap = !prefix_mode && vaddr + len < vaddr;
 #define CMP(addr, part) ((addr) < rz_itv_end(((RzSkylineItem *)(part))->itv) - 1 ? -1 : (addr) > rz_itv_end(((RzSkylineItem *)(part))->itv) - 1 ? 1 \
 																		: 0)
 	// Let i be the first skyline part whose right endpoint > addr
@@ -86,14 +86,15 @@ static st64 on_map_skyline(RzIO *io, ut64 vaddr, ut8 *buf, size_t len, int match
 					break;
 				}
 			} else {
-				ret = result == len1;
+				ret |= result == len1;
+				failed |= result != len1;
 				addr += len1;
 			}
 		} else if (prefix_mode) {
 			break;
 		} else {
 			addr += len1;
-			ret = false;
+			failed = true;
 		}
 		// Reaches the end
 		if (addr == vaddr + len) {
@@ -104,7 +105,7 @@ static st64 on_map_skyline(RzIO *io, ut64 vaddr, ut8 *buf, size_t len, int match
 			i = 0;
 		}
 	}
-	return prefix_mode ? addr - vaddr : ret;
+	return prefix_mode ? addr - vaddr : ret && !failed;
 }
 
 RZ_API RzIO *rz_io_new(void) {
