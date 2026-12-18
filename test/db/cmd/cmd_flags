@@ -319,9 +319,6 @@ all
 ["entry0":{"patata":4195344}]
 EOF
 EXPECT_ERR=<<EOF
-WARNING: Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...
-WARNING: Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...
-WARNING: Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...
 ERROR: Cannot find function at 0x0 offset
 EOF
 RUN
@@ -339,9 +336,6 @@ EXPECT=<<EOF
 0x00400410 patata   [entry0 + 0]
 EOF
 EXPECT_ERR=<<EOF
-WARNING: Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...
-WARNING: Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...
-WARNING: Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...
 EOF
 RUN
 

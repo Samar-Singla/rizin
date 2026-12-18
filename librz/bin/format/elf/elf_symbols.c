@@ -464,7 +464,11 @@ Elf_(Word) Elf_(rz_bin_elf_get_number_of_dynamic_symbols)(RZ_NONNULL ELFOBJ *bin
 		return result;
 	}
 
-	RZ_LOG_WARN("Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...\n");
+	// gnu_hash is left empty when nothing is exported, so only warn if there is no table at all
+	ut64 addr;
+	if (!Elf_(rz_bin_elf_get_dt_info)(bin, DT_HASH, &addr) && !Elf_(rz_bin_elf_get_dt_info)(bin, DT_GNU_HASH, &addr)) {
+		RZ_LOG_WARN("Neither hash nor gnu_hash exist. Falling back to heuristics for deducing the number of dynamic symbols...\n");
+	}
 
 	result = get_number_of_symbols_from_section(bin);
 	if (result) {
