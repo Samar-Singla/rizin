@@ -662,8 +662,16 @@ RZ_API void rz_bin_set_baddr(RzBin *bin, ut64 baddr) {
 	}
 }
 
+static bool first_section_cb(RzIntervalNode *node, void *user) {
+	size_t *first = user;
+	*first = RZ_MIN(*first, (size_t)node->data);
+	return true;
+}
+
 /**
  * \brief Find the binary section at offset \p off.
+ *
+ * If sections overlap at \p off, the one that comes first in o->sections is returned.
  *
  * \param o Reference to the \p RzBinObject instance
  * \param off Address to search
@@ -673,22 +681,20 @@ RZ_API void rz_bin_set_baddr(RzBin *bin, ut64 baddr) {
 RZ_API RZ_BORROW RzBinSection *rz_bin_get_section_at(RZ_NONNULL RzBinObject *o, ut64 off, bool va) {
 	rz_return_val_if_fail(o, NULL);
 
-	RzBinSection *section;
-	void **iter;
-	ut64 from, to;
-
-	rz_pvector_foreach (o->sections, iter) {
-		section = *iter;
-		if (section->is_segment) {
-			continue;
-		}
-		from = va ? rz_bin_object_addr_with_base(o, section->vaddr) : section->paddr;
-		to = from + (va ? section->vsize : section->size);
-		if (off >= from && off < to) {
-			return section;
-		}
+	if (!o->sections) {
+		return NULL;
 	}
-	return NULL;
+	// sections can also be added after loading, e.g. the .rom section of a cpu profile
+	rz_bin_object_index_sections(o);
+
+	RzIntervalTree *tree = &o->sections_by_paddr;
+	if (va) {
+		tree = &o->sections_by_vaddr;
+		off -= o->baddr_shift;
+	}
+	size_t first = SIZE_MAX;
+	rz_interval_tree_all_in(tree, off, false, first_section_cb, &first);
+	return first == SIZE_MAX ? NULL : rz_pvector_at(o->sections, first);
 }
 
 /**

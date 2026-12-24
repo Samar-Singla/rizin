@@ -24,10 +24,36 @@ static void process_handle_section(RzBinSection *section, RzBinObject *o, HtSP *
 	section->name = name;
 }
 
+static void index_range(RzIntervalTree *tree, ut64 from, ut64 size, size_t idx) {
+	ut64 to = from + size;
+	if (to > from) { // otherwise it is empty or wraps around
+		rz_interval_tree_insert(tree, from, to, (void *)idx);
+	}
+}
+
+/**
+ * \brief Make all sections which were added since the last call findable by address
+ */
+RZ_IPI void rz_bin_object_index_sections(RzBinObject *o) {
+	for (; o->sections_indexed < rz_pvector_len(o->sections); o->sections_indexed++) {
+		const RzBinSection *section = rz_pvector_at(o->sections, o->sections_indexed);
+		if (section->is_segment) {
+			continue;
+		}
+		index_range(&o->sections_by_paddr, section->paddr, section->size, o->sections_indexed);
+		index_range(&o->sections_by_vaddr, section->vaddr, section->vsize, o->sections_indexed);
+	}
+}
+
 RZ_IPI void rz_bin_set_and_process_sections(RzBinFile *bf, RzBinObject *o) {
 	RzBin *bin = bf->rbin;
 	RzBinPlugin *plugin = o->plugin;
 
+	rz_interval_tree_fini(&o->sections_by_paddr);
+	rz_interval_tree_fini(&o->sections_by_vaddr);
+	rz_interval_tree_init(&o->sections_by_paddr, NULL);
+	rz_interval_tree_init(&o->sections_by_vaddr, NULL);
+	o->sections_indexed = 0;
 	rz_pvector_free(o->sections);
 	if (!plugin->sections || !(o->sections = plugin->sections(bf))) {
 		o->sections = rz_pvector_new((RzPVectorFree)rz_bin_section_free);
@@ -43,4 +69,5 @@ RZ_IPI void rz_bin_set_and_process_sections(RzBinFile *bf, RzBinObject *o) {
 	}
 
 	ht_sp_free(filter_db);
+	rz_bin_object_index_sections(o);
 }

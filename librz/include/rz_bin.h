@@ -337,6 +337,9 @@ typedef struct rz_bin_object_t {
 	RzPVector /*<RzBinVirtualFile *>*/ *vfiles;
 	RzPVector /*<RzBinMap *>*/ *maps;
 	RzPVector /*<RzBinSection *>*/ *sections;
+	RzIntervalTree /*<size_t>*/ sections_by_paddr; ///< indices into sections, only for rz_bin_get_section_at()
+	RzIntervalTree /*<size_t>*/ sections_by_vaddr; ///< same, but by virtual address (not rebased)
+	size_t sections_indexed; ///< how many of the sections are already in the trees above
 	RzPVector /*<RzBinImport *>*/ *imports;
 	RzPVector /*<RzBinSymbol *>*/ *symbols;
 	RzPVector /*<RzBinTrycatch *>*/ *trycatch;

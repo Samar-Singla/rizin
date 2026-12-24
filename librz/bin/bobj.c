@@ -205,6 +205,8 @@ RZ_IPI void rz_bin_object_free(RzBinObject *o) {
 	rz_pvector_free(o->libs);
 	rz_pvector_free(o->maps);
 	rz_pvector_free(o->mem);
+	rz_interval_tree_fini(&o->sections_by_paddr);
+	rz_interval_tree_fini(&o->sections_by_vaddr);
 	rz_pvector_free(o->sections);
 	rz_pvector_free(o->symbols);
 	rz_pvector_free(o->trycatch);

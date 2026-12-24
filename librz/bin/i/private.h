@@ -54,6 +54,7 @@ RZ_IPI void rz_bin_set_and_process_fields(RzBinFile *bf, RzBinObject *o);
 RZ_IPI void rz_bin_set_and_process_file(RzBinFile *bf, RzBinObject *o);
 RZ_IPI void rz_bin_set_and_process_maps(RzBinFile *bf, RzBinObject *o);
 RZ_IPI void rz_bin_set_and_process_sections(RzBinFile *bf, RzBinObject *o);
+RZ_IPI void rz_bin_object_index_sections(RzBinObject *o);
 RZ_IPI void rz_bin_set_and_process_strings(RzBinFile *bf, RzBinObject *o);
 RZ_IPI void rz_bin_set_imports_from_plugin(RzBinFile *bf, RzBinObject *o);
 RZ_IPI void rz_bin_set_symbols_from_plugin(RzBinFile *bf, RzBinObject *o);
