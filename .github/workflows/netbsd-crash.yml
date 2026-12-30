@@ -1,0 +1,57 @@
+name: NetBSD crash test
+
+on:
+  push:
+    branches:
+      - netbsd-crash-test
+
+permissions:
+  contents: read
+
+jobs:
+  netbsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download subprojects and the test file
+        run: |
+          pipx install meson
+          meson subprojects download
+          curl -sSfL -o dwarf_go_tree https://raw.githubusercontent.com/rizinorg/rizin-testbins/master/elf/dwarf_go_tree
+          ls -l dwarf_go_tree
+      - name: Build and run on NetBSD
+        uses: vmactions/netbsd-vm@21339cf88be0feed8dbf0021713e38f0af80efb0
+        with:
+          release: "11.1"
+          copyback: false
+          prepare: |
+            export PATH=/usr/pkg/bin:/usr/pkg/sbin:/usr/sbin:/sbin:$PATH
+            export PKG_PATH=https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/amd64/11.1/All
+            pkg_add meson pkgconf clang
+          run: |
+            export PATH=$HOME/inst/bin:/usr/pkg/bin:/usr/pkg/sbin:$PATH
+            export LD_LIBRARY_PATH=$HOME/inst/lib
+            export CC=clang CXX=clang++
+            set +e
+            uname -a
+            ulimit -a
+            meson setup --prefix=$HOME/inst -Denable_tests=false -Denable_rz_test=false build > setup.log 2>&1 || { tail -50 setup.log; exit 1; }
+            ninja -C build install > build.log 2>&1 || { tail -50 build.log; exit 1; }
+            export RZ_NOPLUGINS=1 MALLOC_OPTIONS=S
+            t() {
+              rizin -escr.color=0 -escr.interactive=0 -N -qc 'aaa
+            avgl' dwarf_go_tree > out.txt 2> err.txt
+              echo "$1: exit $? lines $(wc -l < out.txt)"
+            }
+            ulimit -c unlimited
+            t default
+            for s in 1024 2048 4096 8192 16384 65536; do (ulimit -c 0; ulimit -s $s && t "stack $s"); done
+            tail -5 err.txt
+            ls -l *.core
+            for c in *.core; do
+              echo "=== $c"
+              gdb -batch -ex 'set pagination off' -ex 'info threads' -ex 'x/6i $pc' -ex 'info registers' -ex 'bt 40' -ex 'echo ---outermost---\n' -ex 'bt -25' -ex 'bt full 6' $HOME/inst/bin/rizin $c 2>&1 | cut -c1-400
+            done
