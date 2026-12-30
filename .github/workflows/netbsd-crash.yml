@@ -16,12 +16,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Download subprojects and the test file
+      - name: Download subprojects and the test files
         run: |
           pipx install meson
           meson subprojects download
-          curl -sSfL -o dwarf_go_tree https://raw.githubusercontent.com/rizinorg/rizin-testbins/master/elf/dwarf_go_tree
-          ls -l dwarf_go_tree
+          git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/rizinorg/rizin-testbins test/bins
+          cd test
+          grep -oh 'bins/[A-Za-z0-9_./+-]*' db/cmd/dwarf db/analysis/vars db/cmd/feat_variables db/cmd/cmd_afv db/cmd/cmd_afvd db/cmd/types | sed 's,^bins/,,' | sort -u > /tmp/list
+          printf 'dwarf\nelf/float_ex1\n' >> /tmp/list
+          while read f; do git -C bins checkout -q HEAD -- "$f" || echo "skipped $f"; done < /tmp/list
+          rm -rf bins/.git
+          du -sh bins
       - name: Build and run on NetBSD
         uses: vmactions/netbsd-vm@21339cf88be0feed8dbf0021713e38f0af80efb0
         with:
@@ -35,23 +40,25 @@ jobs:
             export PATH=$HOME/inst/bin:/usr/pkg/bin:/usr/pkg/sbin:$PATH
             export LD_LIBRARY_PATH=$HOME/inst/lib
             export CC=clang CXX=clang++
+            export MALLOC_OPTIONS=S
             set +e
             uname -a
-            ulimit -a
-            meson setup --prefix=$HOME/inst -Denable_tests=false -Denable_rz_test=false build > setup.log 2>&1 || { tail -50 setup.log; exit 1; }
-            ninja -C build install > build.log 2>&1 || { tail -50 build.log; exit 1; }
-            export RZ_NOPLUGINS=1 MALLOC_OPTIONS=S
-            t() {
-              rizin -escr.color=0 -escr.interactive=0 -N -qc 'aaa
-            avgl' dwarf_go_tree > out.txt 2> err.txt
-              echo "$1: exit $? lines $(wc -l < out.txt)"
+            build() {
+              ninja -C build install > build.log 2>&1 || { tail -50 build.log; exit 1; }
             }
-            ulimit -c unlimited
-            t default
-            for s in 1024 2048 4096 8192 16384 65536; do (ulimit -c 0; ulimit -s $s && t "stack $s"); done
-            tail -5 err.txt
-            ls -l *.core
-            for c in *.core; do
-              echo "=== $c"
-              gdb -batch -ex 'set pagination off' -ex 'info threads' -ex 'x/6i $pc' -ex 'info registers' -ex 'bt 40' -ex 'echo ---outermost---\n' -ex 'bt -25' -ex 'bt full 6' $HOME/inst/bin/rizin $c 2>&1 | cut -c1-400
-            done
+            t() {
+              echo "=== $1"
+              grep -n 'DIGIT(\*name)\|isdigit(\*name)' librz/arch/var.c
+              rizin -N -escr.color=0 -escr.interactive=0 -qc 'aaa
+            avgl' test/bins/elf/dwarf_go_tree > out.txt 2> err.txt
+              echo "dwarf_go_tree: exit $? lines $(wc -l < out.txt)"
+              (cd test && rz-test -L -o ../$1.json db/cmd/dwarf db/analysis/vars db/cmd/feat_variables db/cmd/cmd_afv db/cmd/cmd_afvd db/cmd/types > ../$1.txt 2>&1; echo "rz-test: exit $?")
+              tail -60 $1.txt
+            }
+            meson setup --prefix=$HOME/inst -Denable_tests=false -Denable_rz_test=true build > setup.log 2>&1 || { tail -50 setup.log; exit 1; }
+            build
+            t with-fix
+            sed 's/!IS_DIGIT(\*name)/!isdigit(*name)/' librz/arch/var.c > var.tmp && cat var.tmp > librz/arch/var.c
+            build
+            t without-fix
+            exit 0
